@@ -1,0 +1,26 @@
+name: fileforge
+services:
+  app:
+    build: .
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      FILEFORGE_MEDIA_ENABLED: ${FILEFORGE_MEDIA_ENABLED:-0}
+      FILEFORGE_UPLOAD_MB: ${FILEFORGE_UPLOAD_MB:-100}
+      FILEFORGE_MAX_FILES: ${FILEFORGE_MAX_FILES:-12}
+      FILEFORGE_WORKERS: ${FILEFORGE_WORKERS:-2}
+      FILEFORGE_QUEUE: ${FILEFORGE_QUEUE:-8}
+      FILEFORGE_TIMEOUT_SECONDS: ${FILEFORGE_TIMEOUT_SECONDS:-300}
+      FILEFORGE_MAX_OUTPUT_MB: ${FILEFORGE_MAX_OUTPUT_MB:-300}
+      FILEFORGE_TTL_MINUTES: ${FILEFORGE_TTL_MINUTES:-60}
+      FILEFORGE_REQUESTS_PER_MINUTE: ${FILEFORGE_REQUESTS_PER_MINUTE:-30}
+    read_only: true
+    tmpfs:
+      - /tmp:size=512m,mode=1777
+      - /work:size=2g,uid=10001,gid=10001,mode=0700
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 192
+    mem_limit: 3g
+    cpus: 4

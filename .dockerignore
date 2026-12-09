@@ -1,0 +1,9 @@
+node_modules
+dist
+.runtime
+.venv
+.env
+.git
+.fileforge
+output
+**/__pycache__
