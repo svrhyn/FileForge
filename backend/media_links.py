@@ -47,6 +47,8 @@ def identify_url(value):
         if (url.scheme != "https" or url.username is not None or url.password is not None
                 or url.port not in (None, 443) or any(ord(char) <= 32 for char in value) or "\\" in value):
             raise ValueError()
+        if "list" in parse_qs(url.query, keep_blank_values=True):
+            raise UserError("Playlists are not supported. Paste a single post link without a playlist.")
     except ValueError:
         raise UserError("Paste a valid HTTPS post link without credentials.") from None
     for name, adapter in [("YouTube", youtube_link), ("TikTok", tiktok_link), ("Instagram", instagram_link)]:

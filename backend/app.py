@@ -149,7 +149,8 @@ async def submit(request: Request):
                 file, _ = await save_upload(watermark, folder, len(uploads), remaining)
                 overlay = file["path"]
             save_json(folder / "request.json", {"tool": tool, "options": options, "files": entries, "watermark": overlay})
-        jobs.submit(job_id, tool)
+        if not jobs.submit(job_id, tool):
+            raise HTTPException(503, "A media job is already queued or processing. Try again after it finishes.")
         submitted = True
         return jobs.get(job_id)
     finally:

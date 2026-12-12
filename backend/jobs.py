@@ -46,9 +46,12 @@ class JobManager:
         return job_id
 
     def submit(self, job_id, tool):
+        if tool == "media" and any(self.jobs.get(active, {}).get("tool") == "media" for active in self.active):
+            return False
         self.jobs[job_id] = {"id": job_id, "tool": tool, "status": "queued", "stage": "Waiting for a worker",
                              "created": time.time(), "finished": None}
         self.queue.put_nowait(job_id)
+        return True
 
     def cancel(self, job_id):
         job = self.jobs.get(job_id)
@@ -89,6 +92,8 @@ class JobManager:
             except (OSError, RuntimeError):
                 self.jobs[job_id].update(status="failed", stage="Failed", error="The processing worker could not start.",
                                          finished=time.time())
+                if self.jobs[job_id]["tool"] == "media":
+                    await asyncio.to_thread(self.remove_inputs, config.STORAGE / job_id, False)
             finally:
                 self.active.discard(job_id)
                 self.running.discard(job_id)

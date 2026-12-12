@@ -44,7 +44,7 @@ def ffmpeg(source_args, options, target, work, cwd=None, duration=0):
     progress = ["-progress", "pipe:1", "-nostats"] if duration else []
     args = [config.FFMPEG, "-hide_banner", "-v", "error", "-nostdin", "-y", *progress, "-filter_threads", "2",
             "-filter_complex_threads", "2", *source_args, *options, "-threads", "2",
-            "-fs", str(config.MAX_OUTPUT + 1), str(target)]
+            "-fs", str(work.max_output + 1), str(target)]
     error = "FFmpeg could not process this source with the selected settings. Try compatible codecs or smaller dimensions."
     if not duration:
         run(args, error, cwd=cwd)
@@ -68,7 +68,7 @@ def ffmpeg(source_args, options, target, work, cwd=None, duration=0):
             finally:
                 if encoder.poll() is None:
                     encoder.kill()
-    if not target.exists() or target.stat().st_size >= config.MAX_OUTPUT:
+    if not target.exists() or target.stat().st_size >= work.max_output:
         raise UserError("The result reached the configured output limit.")
     media_metadata(target)
 

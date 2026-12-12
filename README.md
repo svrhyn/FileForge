@@ -53,6 +53,20 @@ Default limits: 100 MiB total upload, 12 files per job, two active processors, e
 
 ## Verification
 
+### Controlled media testing
+
+Media downloading remains disabled by default (`FILEFORGE_MEDIA_ENABLED=0`). Do not enable public access before reviewing the host's outbound network isolation and resource limits.
+
+The backend enforces media-only ceilings of 180 seconds, 720 pixels high / 1280 pixels wide, 50 MB (50,000,000 bytes), and one admitted media job at a time, including analysis. A second media submission gets HTTP 503 until the first job has finished cleanup; other tools retain their existing queue and output limits. A smaller global output cap also applies to media.
+
+Video analysis/download requires a known duration, non-live status, exact source sizes, and verifiable dimensions. Only bounded direct HTTPS formats are accepted in this testing mode; unknown-size, segmented HLS/DASH, live, upcoming, previously-live, and playlist sources are rejected. MP4/MP3 preparation requires FFmpeg and FFprobe. Photo responses require a valid Content-Length and are checked while streaming. Source totals, final outputs, and photo ZIPs are bounded; the relay also has a 50 MB total traffic budget including request/metadata/TLS overhead, so usable payloads can be smaller.
+
+The existing whole-job timeout (300 seconds by default), process-tree cancellation, scratch-file removal, and output expiration still apply. Media and conversion jobs still share host CPU, memory, and temporary storage. Source/merge/output copies can temporarily occupy more than 50 MB; these checks are not OS-level memory or disk quotas. SSRF checks validate allowlisted destinations and pin connections to checked public DNS answers, but do not sandbox native parsers or third-party subprocesses. Network-level egress restrictions remain necessary for public use. Compose isolation settings are not automatically applied by a Render Dockerfile deployment.
+
+Automated media tests use mocked providers and controlled local files, not live platforms. YouTube, TikTok, Instagram, share links, provider bot restrictions, and actual Render Free load behavior still require authorized controlled smoke tests after review. No cookies, CAPTCHA workarounds, or authentication bypasses are supported.
+
+### Build and regression checks
+
 ```sh
 npm run build
 python -m unittest discover -s tests -v
@@ -76,7 +90,7 @@ curl --fail http://127.0.0.1:8000/api/health
 - Configure proxy request/body and connection limits; rate-limit clients at the proxy, and segment processing from sensitive internal systems. The app intentionally does not trust forwarded IP headers by default; behind the proxy its own limit applies to the proxy address.
 - The default Compose container runs non-root with a read-only filesystem, bounded temporary storage, dropped Linux capabilities, and CPU, memory, and process limits. This is defense in depth, not a security guarantee for native parsers. For untrusted public Office workloads, isolate the service in a dedicated VM or stronger worker sandbox and deny access to internal networks and credentials. Keep media off until host-level egress policy blocks private, link-local, and cloud metadata destinations; media's application relay is not a substitute for firewall controls. Enable it with `FILEFORGE_MEDIA_ENABLED=1` after verifying egress controls. Run one web process per instance; shared or distributed jobs would require a shared queue and storage implementation.
 - Review licenses before distributing or hosting: PyMuPDF uses AGPL or a commercial license. FFmpeg licensing depends on the build and enabled codecs. Refresh runtime and dependency versions under CI and review native-engine security updates.
-- GitHub Actions builds and tests the source and builds the Compose image. The project slug is `fileforge`. To publish later, create a repository of that name and connect the checkout to your authorized remote. This setup does not create a remote repository, commit, push, or deploy anything.
+- GitHub Actions builds and tests the source and builds the Compose image. The existing repository is https://github.com/svrhyn/FileForge. Vercel serves the frontend and proxies `/api/` to the Render backend. A push can trigger hosting deployments; confirm their status separately from Git push success. Keep media downloading disabled pending host isolation and controlled provider testing.
 
 ## Source layout
 

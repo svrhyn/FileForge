@@ -82,8 +82,9 @@ def save_json(path, payload):
 
 
 class Work:
-    def __init__(self, folder):
+    def __init__(self, folder, max_output=None):
         self.folder = folder
+        self.max_output = min(config.MAX_OUTPUT, max_output) if max_output is not None else config.MAX_OUTPUT
         self.output = folder / "output"
         self.output.mkdir()
         self.results = []
@@ -102,7 +103,7 @@ class Work:
         size = path.stat().st_size
         if size == 0:
             raise UserError("The operation produced an empty result.")
-        if size + sum(item["bytes"] for item in self.results) > config.MAX_OUTPUT:
+        if size + sum(item["bytes"] for item in self.results) > self.max_output:
             raise UserError("The results exceed the configured output size limit.")
         self.results.append({"file": path.name, "name": path.name[4:], "bytes": size,
                              "sourceBytes": source_bytes, "note": note, "sourceIndex": source_index})

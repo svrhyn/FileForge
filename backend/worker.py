@@ -121,7 +121,7 @@ def main():
     manifest = folder / "request.json"
     payload = json.loads(manifest.read_text(encoding="utf-8"))
     manifest.unlink()
-    work = Work(folder)
+    work = Work(folder, config.MEDIA_MAX_BYTES if payload["tool"] == "media" else None)
     try:
         work.stage("Starting processor")
         detail = execute(folder, payload, work)
@@ -130,7 +130,7 @@ def main():
             work.stage("Packaging results")
             archive = work.output / "bundle.zip"
             create_archive(archive, [(work.output / entry["file"], entry["name"]) for entry in work.results])
-            if archive.stat().st_size <= config.MAX_OUTPUT:
+            if archive.stat().st_size <= work.max_output:
                 bundle = {"file": archive.name, "name": "fileforge-results.zip", "bytes": archive.stat().st_size}
             else:
                 archive.unlink()
