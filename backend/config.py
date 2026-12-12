@@ -23,7 +23,9 @@ MAX_OUTPUT = setting("MAX_OUTPUT_MB", 300, 1, 4096) * MIB
 RATE = setting("REQUESTS_PER_MINUTE", 30, 1, 600)
 MEDIA_ENABLED = os.environ.get("FILEFORGE_MEDIA_ENABLED", "0") == "1"
 MEDIA_MAX_DURATION = 180
-MEDIA_MAX_HEIGHT = 720
+# Native quality is the shorter edge, so portrait and landscape share the same budget.
+MEDIA_MAX_HEIGHT = 1080
+MEDIA_MAX_WIDTH = 1920
 MEDIA_MAX_BYTES = min(50_000_000, MAX_OUTPUT)
 STORAGE = Path(os.environ.get("FILEFORGE_STORAGE") or ROOT / ".fileforge").resolve()
 STATIC = Path(os.environ.get("FILEFORGE_STATIC_DIR") or ROOT / "dist").resolve()

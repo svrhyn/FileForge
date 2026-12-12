@@ -45,13 +45,18 @@ def validate_video(info):
     bounded_number(info.get("duration"), config.MEDIA_MAX_DURATION, "Duration in seconds")
 
 
+def video_quality(item):
+    height = bounded_number(item.get("height"), config.MEDIA_MAX_WIDTH, "Video height")
+    width = bounded_number(item.get("width"), config.MEDIA_MAX_WIDTH, "Video width")
+    return bounded_number(min(height, width), config.MEDIA_MAX_HEIGHT, "Video resolution")
+
+
 def validate_format(item):
     if item.get("has_drm") or item.get("protocol") != "https":
         raise UserError("Testing requires a direct HTTPS source without DRM.")
     size = bounded_number(item.get("filesize"), config.MEDIA_MAX_BYTES, "Source bytes")
     if item.get("vcodec") not in {None, "none"}:
-        bounded_number(item.get("height"), config.MEDIA_MAX_HEIGHT, "Video height")
-        bounded_number(item.get("width"), 1280, "Video width")
+        video_quality(item)
     elif item.get("vcodec") != "none" or item.get("acodec") in {None, "none"}:
         raise UserError("The source has no verifiable audio or video stream.")
     return size
@@ -75,10 +80,36 @@ def validate_selected_formats(info):
 
 
 def format_selector(output="mp4", height=None):
-    source = f"[protocol=https][filesize<={config.MEDIA_MAX_BYTES}]"
-    video = f"[height={height}]" if height else f"[height<={config.MEDIA_MAX_HEIGHT}]"
-    return (f"bestaudio{source}/best{source}" if output == "mp3" else
-            f"bestvideo{video}{source}+bestaudio{source}/best{video}{source}")
+    def select(context):
+        formats = list(reversed(safe_formats(context)))
+        audio = [item for item in formats if item.get("acodec") not in {None, "none"}]
+        if output == "mp3":
+            candidates = [item for item in audio if item.get("vcodec") == "none"] or audio
+            if candidates:
+                yield candidates[0]
+                return
+        else:
+            videos = [item for item in formats if item.get("vcodec") not in {None, "none"}
+                      and (height is None or video_quality(item) == height)]
+            # Highest native resolution first; never substitute a lower requested quality.
+            videos.sort(key=lambda item: (video_quality(item), item["vcodec"].startswith(("avc1", "h264"))), reverse=True)
+            tracks = [item for item in audio if item.get("vcodec") == "none"]
+            tracks.sort(key=lambda item: item["acodec"].startswith(("mp4a", "aac")), reverse=True)
+            for video in videos:
+                if video.get("acodec") not in {None, "none"}:
+                    yield video
+                    return
+                for track in tracks:
+                    if video["filesize"] + track["filesize"] > config.MEDIA_MAX_BYTES:
+                        continue
+                    yield {"format_id": video["format_id"] + "+" + track["format_id"],
+                           "ext": "mkv", "protocol": "https+https", "requested_formats": [video, track],
+                           "width": video["width"], "height": video["height"],
+                           "vcodec": video["vcodec"], "acodec": track["acodec"]}
+                    return
+        requested = f"{height}p" if height else output.upper()
+        raise UserError(f"No {requested} source with audio fits the verified media limits. Analyze the link again or choose another quality.")
+    return select
 
 
 def validate_local_media(path, video):
@@ -92,8 +123,7 @@ def validate_local_media(path, video):
     videos = [stream for stream in streams if stream.get("codec_type") == "video"
               and not stream.get("disposition", {}).get("attached_pic")]
     for stream in videos:
-        bounded_number(stream.get("height"), config.MEDIA_MAX_HEIGHT, "Actual video height")
-        bounded_number(stream.get("width"), 1280, "Actual video width")
+        video_quality(stream)
     if video and not videos:
         raise UserError("The downloaded source has no video.")
     return info
@@ -274,15 +304,22 @@ def post_info(url, platform, proxy):
                 return {"platform": platform, "kind": "photos", "title": "TikTok photo post", "photoCount": len(gallery)}, gallery
         raise
     formats = safe_formats(info)
-    heights = sorted({item["height"] for item in formats if item.get("height") and item.get("vcodec") not in {None, "none"}})
+    heights = []
+    for height in sorted({video_quality(item) for item in formats if item.get("vcodec") not in {None, "none"}}):
+        try:
+            next(format_selector("mp4", height)({"formats": formats}))
+            heights.append(height)
+        except UserError:
+            continue
     audio = any(item.get("acodec") not in {None, "none"} for item in formats)
+    engines = bool(config.FFMPEG and config.FFPROBE)
     thumbnail = info.get("thumbnail")
     if not isinstance(thumbnail, str) or not thumbnail.startswith("https://") or not on_domain(urlsplit(thumbnail).hostname or "", ALLOWED_RELAY_HOSTS):
         thumbnail = None
     return {"platform": platform, "kind": "video", "title": str(info.get("title") or platform)[:200],
             "caption": str(info.get("description") or "")[:1200], "duration": info.get("duration"),
-            "thumbnail": thumbnail, "heights": heights if audio and config.FFMPEG else [],
-            "audio": audio and bool(config.FFMPEG)}, []
+            "thumbnail": thumbnail, "heights": heights if engines else [],
+            "audio": audio and engines}, []
 
 
 @contextmanager
@@ -434,6 +471,11 @@ def media_job(options, work):
         if len(sources) != 1:
             raise UserError("The platform did not provide a complete downloadable file.")
         source_info = validate_local_media(sources[0], output == "mp4")
+        if output == "mp4" and height is not None:
+            actual = next(stream for stream in source_info["streams"] if stream.get("codec_type") == "video"
+                          and not stream.get("disposition", {}).get("attached_pic"))
+            if video_quality(actual) != height:
+                raise UserError("The downloaded video does not match the requested resolution.")
         work.stage("Preparing download")
         target = work.path(f"{safe_name(result.get('title') or platform)}.{output}")
         if output == "mp3":
@@ -443,9 +485,13 @@ def media_job(options, work):
             args = ["-map", "0:a:0", "-vn", "-c:a", "libmp3lame", "-b:a", f"{bitrate}k"]
         else:
             streams = source_info["streams"]
-            compatible = any(stream["codec_name"] == "h264" and stream["codec_type"] == "video" for stream in streams)
+            video = next(stream for stream in streams if stream["codec_type"] == "video"
+                         and not stream.get("disposition", {}).get("attached_pic"))
+            audio = next(stream for stream in streams if stream["codec_type"] == "audio")
+            compatible = video["codec_name"] == "h264"
             args = ["-map", "0:V:0", "-map", "0:a:0", "-c:v", "copy" if compatible else "libx264",
-                    "-c:a", "aac", "-movflags", "+faststart"]
+                    "-c:a", "copy" if audio["codec_name"] == "aac" else "aac",
+                    "-movflags", "+faststart"]
             if not compatible:
                 args += ["-pix_fmt", "yuv420p"]
         ffmpeg([*INPUT, "-i", str(sources[0])], args, target, work)

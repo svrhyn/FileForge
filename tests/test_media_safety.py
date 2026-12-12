@@ -1,4 +1,5 @@
 import asyncio
+import io
 import os
 import socket
 import subprocess
@@ -7,6 +8,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import AsyncMock, Mock, patch
+from zipfile import ZipFile
 
 
 URL = "https://www.youtube.com/watch?v=abcdefghijk"
@@ -71,7 +73,7 @@ class MediaSafety(unittest.TestCase):
             downloader.process_info.assert_not_called()
 
     def test_selected_format_size_resolution_and_protocol_limits(self):
-        for changes in [{"height": 1080}, {"height": None}, {"width": 5000},
+        for changes in [{"height": 2160}, {"height": None}, {"width": 5000},
                         {"filesize": None}, {"filesize": 50_000_001},
                         {"filesize": None, "filesize_approx": 1000},
                         {"protocol": "m3u8_native"}, {"has_drm": True}, {"vcodec": None}]:
@@ -84,8 +86,9 @@ class MediaSafety(unittest.TestCase):
         self.metadata(video_info(filesize=50_000_000))
 
     def test_analysis_exposes_only_bounded_formats(self):
-        info = video_info(formats=[video_info(), video_info(height=1080), video_info(filesize=None)])
-        with patch.object(self.media, "yt_metadata", return_value=info):
+        info = video_info(formats=[video_info(), video_info(height=2160), video_info(filesize=None)])
+        with patch.object(self.media, "yt_metadata", return_value=info), \
+                patch.object(self.config, "FFMPEG", "unused"), patch.object(self.config, "FFPROBE", "unused"):
             detail, _ = self.media.post_info(URL, "YouTube", "proxy")
         self.assertEqual(detail["heights"], [720])
 
@@ -93,25 +96,26 @@ class MediaSafety(unittest.TestCase):
         import yt_dlp
         info = video_info()
         info.pop("url")
-        info["formats"] = [video_info(format_id="720"), video_info(format_id="1080", height=1080),
+        info["formats"] = [video_info(format_id="720"), video_info(format_id="1080", height=1080, width=1920),
+                           video_info(format_id="4k", height=2160, width=3840),
                            video_info(format_id="unknown", height=480, filesize=None)]
         info.update(extractor="controlled", webpage_url=URL)
         with yt_dlp.YoutubeDL({"quiet": True, "cachedir": False, "format": self.media.format_selector()}) as downloader:
             selected = downloader.process_ie_result(info, download=False)
-        self.assertEqual(selected["height"], 720)
-        self.assertEqual(selected["format_id"], "720")
+        self.assertEqual(selected["height"], 1080)
+        self.assertEqual(selected["format_id"], "1080")
 
     def test_requested_resolution_is_enforced_before_network_download(self):
         with patch.object(self.config, "FFMPEG", "unused-ffmpeg"), \
                 patch.object(self.config, "FFPROBE", "unused-ffprobe"), \
                 patch.object(self.media, "media_relay"), patch.object(self.media, "yt_metadata") as metadata:
             with self.assertRaisesRegex(self.UserError, "height must be between"):
-                self.media.media_job({"url": URL, "action": "download", "height": 1080}, self.work)
+                self.media.media_job({"url": URL, "action": "download", "height": 2160}, self.work)
         metadata.assert_not_called()
 
     def test_download_hook_stops_actual_aggregate_bytes(self):
         def download(url, proxy, **options):
-            self.assertIn("height<=720", options["format"])
+            self.assertTrue(callable(options["format"]))
             hook = options["progress_hooks"][0]
             hook({"status": "downloading", "filename": "video", "downloaded_bytes": 30_000_000})
             hook({"status": "finished", "filename": "audio", "downloaded_bytes": 20_000_001})
@@ -130,6 +134,132 @@ class MediaSafety(unittest.TestCase):
             with self.assertRaisesRegex(self.UserError, "FFprobe is required"):
                 self.media.media_job({"url": URL, "action": "download"}, self.work)
         metadata.assert_not_called()
+
+    def test_portrait_quality_and_combined_source_budget(self):
+        video = video_info(format_id="video", width=1080, height=1920, acodec="none", filesize=30_000_000)
+        audio = video_info(format_id="audio", vcodec="none", acodec="aac", filesize=20_000_000)
+        selected = next(self.media.format_selector("mp4", 1080)({"formats": [video, audio]}))
+        self.assertEqual(selected["requested_formats"], [video, audio])
+        self.assertEqual(self.media.video_quality(video), 1080)
+        audio["filesize"] += 1
+        with self.assertRaisesRegex(self.UserError, "1080p"):
+            next(self.media.format_selector("mp4", 1080)({"formats": [video, audio]}))
+        with self.assertRaisesRegex(self.UserError, "480p"):
+            next(self.media.format_selector("mp4", 480)({"formats": [video_info()]}))
+
+    def test_analysis_omits_unaffordable_split_and_missing_engines(self):
+        info = video_info(formats=[video_info(),
+                                  video_info(format_id="fullhd", height=1080, width=1920,
+                                             acodec="none", filesize=40_000_000),
+                                  video_info(format_id="audio", vcodec="none", filesize=15_000_000)])
+        with patch.object(self.media, "yt_metadata", return_value=info), \
+                patch.object(self.config, "FFMPEG", "unused"), patch.object(self.config, "FFPROBE", "unused"):
+            detail, _ = self.media.post_info(URL, "YouTube", "proxy")
+            self.assertEqual(detail["heights"], [720])
+            with patch.object(self.config, "FFPROBE", None):
+                detail, _ = self.media.post_info(URL, "YouTube", "proxy")
+                self.assertEqual(detail["heights"], [])
+                self.assertFalse(detail["audio"])
+
+    def test_platform_urls_and_share_links(self):
+        samples = [("https://youtu.be/abcdefghijk", "YouTube"),
+                   ("https://youtube.com/shorts/abcdefghijk", "YouTube"),
+                   ("https://www.tiktok.com/@sample/video/123", "TikTok"),
+                   ("https://www.tiktok.com/@sample/photo/123", "TikTok"),
+                   ("https://www.instagram.com/reel/sample/", "Instagram"),
+                   ("https://www.instagram.com/p/sample/", "Instagram")]
+        for address, platform in samples:
+            with self.subTest(url=address):
+                self.assertEqual(self.media.identify_url(address)[0], platform)
+        for start, final, platform in [
+                ("https://vt.tiktok.com/sample/", samples[2][0], "TikTok"),
+                ("https://www.tiktok.com/t/sample/", samples[2][0], "TikTok"),
+                ("https://www.instagram.com/share/reel/sample/", samples[4][0], "Instagram")]:
+            with self.subTest(url=start), patch.object(self.media, "media_response") as opening:
+                opening.return_value.__enter__.return_value.url = final
+                self.assertEqual(self.media.resolve_shared_link(start, platform, "proxy"), final)
+
+    def test_photo_selection_zip_and_aggregate_budget_for_both_platforms(self):
+        from PIL import Image
+        payload = io.BytesIO()
+        Image.new("RGB", (32, 24), "navy").save(payload, format="JPEG")
+        data = payload.getvalue()
+        gallery = [("https://cdninstagram.com/1.jpg", {}), ("https://cdninstagram.com/2.jpg", {})]
+        for address in ["https://www.instagram.com/p/sample/", "https://www.tiktok.com/@sample/photo/123"]:
+            for output, pages in [("photo", "2"), ("zip", "1-2")]:
+                with self.subTest(url=address, output=output), tempfile.TemporaryDirectory() as root:
+                    from backend.common import Work
+                    work = Work(Path(root), self.config.MEDIA_MAX_BYTES)
+                    def remote(url, proxy):
+                        return response(url, headers={"Content-Length": str(len(data))}, chunks=[data])
+                    with patch.object(self.media, "media_relay"), \
+                            patch.object(self.media, "post_info", return_value=({"kind": "photos"}, gallery)), \
+                            patch.object(self.media, "media_response", side_effect=remote):
+                        self.media.media_job({"url": address, "action": "download", "format": output, "pages": pages}, work)
+                    result = work.output / work.results[0]["file"]
+                    if output == "zip":
+                        with ZipFile(result) as archive:
+                            self.assertEqual(archive.namelist(), ["photo-1.jpg", "photo-2.jpg"])
+                            self.assertEqual(archive.read("photo-2.jpg"), data)
+                    else:
+                        self.assertEqual(result.read_bytes(), data)
+                    self.assertLessEqual(result.stat().st_size, 50_000_000)
+        self.work.max_output = len(data) * 2 - 1
+        with patch.object(self.media, "media_response", side_effect=remote):
+            self.media.download_photo(gallery[0][0], "proxy", self.work, 1)
+            with self.assertRaises(self.UserError):
+                self.media.download_photo(gallery[1][0], "proxy", self.work, 2)
+
+    def test_real_downloader_merges_1080p_and_extracts_each_mp3_bitrate(self):
+        import copy
+        import yt_dlp
+        from yt_dlp.networking import Response
+        from backend.common import Work
+        if not self.config.FFMPEG or not self.config.FFPROBE:
+            self.skipTest("FFmpeg and FFprobe required")
+        fixture = self.folder / "native.mp4"
+        subprocess.run([self.config.FFMPEG, "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=1920x1080:rate=24",
+                        "-f", "lavfi", "-i", "sine=frequency=440", "-t", "1", "-threads", "2",
+                        "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac", str(fixture)], check=True, timeout=30)
+        tracks = {}
+        for name, args in [("video.mp4", ["-an", "-c:v", "copy"]), ("audio.m4a", ["-vn", "-c:a", "copy"])]:
+            path = self.folder / name
+            subprocess.run([self.config.FFMPEG, "-v", "error", "-i", str(fixture), *args, str(path)], check=True, timeout=15)
+            tracks["https://video.googlevideo.com/" + name] = path.read_bytes()
+        formats = [video_info(format_id="video", url=list(tracks)[0], height=1080, width=1920,
+                              ext="mp4", acodec="none", filesize=len(list(tracks.values())[0])),
+                   video_info(format_id="audio", url=list(tracks)[1], vcodec="none", ext="m4a",
+                              filesize=len(list(tracks.values())[1]))]
+        metadata = video_info(duration=1, formats=formats, extractor="controlled", webpage_url=URL)
+        metadata.pop("url")
+        def extract(downloader, url, **options):
+            return downloader.process_ie_result(copy.deepcopy(metadata), download=False)
+        def remote(downloader, request):
+            data = tracks[request.url]
+            return Response(io.BytesIO(data), request.url, {"Content-Length": str(len(data))})
+        for address in [URL, "https://www.tiktok.com/@sample/video/123", "https://www.instagram.com/reel/sample/"]:
+            for output, bitrate in [("mp4", 192), *[("mp3", rate) for rate in [128, 192, 256, 320]]]:
+                with self.subTest(url=address, format=output, bitrate=bitrate), tempfile.TemporaryDirectory() as root:
+                    work = Work(Path(root), self.config.MEDIA_MAX_BYTES)
+                    with patch.object(self.media, "media_relay"), \
+                            patch.object(yt_dlp.YoutubeDL, "extract_info", autospec=True, side_effect=extract), \
+                            patch.object(yt_dlp.YoutubeDL, "urlopen", autospec=True, side_effect=remote), \
+                            patch.object(self.media, "ffmpeg", wraps=self.media.ffmpeg) as encode:
+                        self.media.media_job({"url": address, "action": "download", "format": output,
+                                              "height": 1080, "audioBitrate": bitrate}, work)
+                    target = work.output / work.results[0]["file"]
+                    info = self.media.validate_local_media(target, output == "mp4")
+                    self.assertTrue(any(stream["codec_type"] == "audio" for stream in info["streams"]))
+                    if output == "mp4":
+                        arguments = encode.call_args.args[1]
+                        self.assertEqual(arguments[arguments.index("-c:v") + 1], "copy")
+                        self.assertEqual(arguments[arguments.index("-c:a") + 1], "copy")
+                        video = next(stream for stream in info["streams"] if stream["codec_type"] == "video")
+                        self.assertEqual((video["width"], video["height"], video["codec_name"]), (1920, 1080, "h264"))
+                    else:
+                        audio = next(stream for stream in info["streams"] if stream["codec_type"] == "audio")
+                        self.assertEqual(audio["codec_name"], "mp3")
+                        self.assertEqual(int(audio["bit_rate"]), bitrate * 1000)
 
     def test_photo_size_checks_before_and_during_stream(self):
         address = "https://cdninstagram.com/photo.jpg"
@@ -256,7 +386,7 @@ class MediaSafety(unittest.TestCase):
         audio = {"codec_type": "audio", "codec_name": "aac"}
         video = {"codec_type": "video", "codec_name": "h264", "height": 720, "width": 1280}
         for info in [{"duration": 181, "streams": [audio, video]},
-                     {"duration": 5, "streams": [audio, {**video, "height": 1080}]},
+                     {"duration": 5, "streams": [audio, {**video, "height": 2160}]},
                      {"duration": 5, "streams": [audio, {"codec_type": "video"}]},
                      {"duration": 5, "streams": [video]}]:
             with self.subTest(info=info), patch.object(self.media, "media_metadata", return_value=info):
@@ -302,6 +432,11 @@ class MediaSafety(unittest.TestCase):
             info = self.media.validate_local_media(output, output_format == "mp4")
             if output_format == "mp3":
                 self.assertTrue(any(stream["codec_name"] == "mp3" for stream in info["streams"]))
+
+        with patch.object(self.media, "media_relay"), \
+                patch.object(self.media, "yt_metadata", side_effect=download):
+            with self.assertRaisesRegex(self.UserError, "does not match the requested resolution"):
+                self.media.media_job({"url": URL, "action": "download", "format": "mp4", "height": 1080}, self.work)
 
 
 class MediaScheduling(unittest.IsolatedAsyncioTestCase):
