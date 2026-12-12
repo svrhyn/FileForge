@@ -6,6 +6,7 @@ import socket
 import subprocess
 import sys
 import threading
+import time
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urljoin, urlsplit
@@ -34,13 +35,47 @@ def bounded_number(value, maximum, label):
     return value
 
 
-def validate_video(info):
+def is_recorded_tiktok_post(info, url):
+    # TikTokIE reads published post records; TikTokLiveIE handles live rooms separately.
+    # Bind this evidence to the requested post, not merely to absent live-status flags.
+    if info.get("extractor_key") != "TikTok" or info.get("extractor") != "TikTok":
+        return False
+    if any(info.get(flag) is not None and info.get(flag) is not False
+           for flag in ("is_live", "was_live", "is_upcoming")):
+        return False
+    try:
+        platform, canonical = identify_url(url)
+        if (platform != "TikTok" or "/video/" not in urlsplit(canonical).path
+                or identify_url(info.get("webpage_url")) != (platform, canonical)
+                or info.get("id") != urlsplit(canonical).path.rstrip("/").rsplit("/", 1)[-1]):
+            return False
+        if info.get("original_url") and identify_url(info["original_url"]) != (platform, canonical):
+            return False
+        bounded_number(info.get("timestamp"), time.time(), "Post creation time")
+        bounded_number(info.get("duration"), config.MEDIA_MAX_DURATION, "Duration in seconds")
+        for item in safe_formats(info):
+            if item.get("vcodec") in {None, "none"}:
+                continue
+            source = urlsplit(item.get("url") or "")
+            if (source.scheme == "https" and source.port in (None, 443)
+                    and source.username is None and source.password is None
+                    and on_domain(source.hostname or "", ALLOWED_RELAY_HOSTS)):
+                return True
+    except (UserError, TypeError, ValueError):
+        return False
+    return False
+
+
+def validate_video(info, url=None):
     if (not isinstance(info, dict) or info.get("_type", "video") != "video"
             or info.get("entries") is not None):
         raise UserError("Playlists and multi-video posts are not supported.")
     if (info.get("live_status") not in {None, "not_live"} or info.get("is_live")
             or info.get("was_live") or info.get("is_upcoming")
-            or not (info.get("is_live") is False or info.get("live_status") == "not_live")):
+            or info.get("extractor_key") == "TikTokLive" or info.get("extractor") == "tiktok:live"):
+        raise UserError("Live, upcoming, and unverifiable streams are not supported.")
+    if not (info.get("is_live") is False or info.get("live_status") == "not_live"
+            or is_recorded_tiktok_post(info, url)):
         raise UserError("Live, upcoming, and unverifiable streams are not supported.")
     bounded_number(info.get("duration"), config.MEDIA_MAX_DURATION, "Duration in seconds")
 
@@ -239,7 +274,7 @@ def yt_metadata(url, proxy, **extra):
     try:
         with yt_dlp.YoutubeDL(parameters) as downloader:
             result = downloader.extract_info(url, download=False)
-            validate_video(result)
+            validate_video(result, url)
             if extra:
                 validate_selected_formats(result)
                 downloader.process_info(result)

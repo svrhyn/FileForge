@@ -12,6 +12,7 @@ from zipfile import ZipFile
 
 
 URL = "https://www.youtube.com/watch?v=abcdefghijk"
+TIKTOK_URL = "https://www.tiktok.com/@sample/video/7714294041059282182"
 
 
 def video_info(**changes):
@@ -19,6 +20,15 @@ def video_info(**changes):
             "is_live": False, "live_status": "not_live", "protocol": "https",
             "url": "https://video.googlevideo.com/sample.mp4", "filesize": 1000,
             "vcodec": "h264", "acodec": "aac", "height": 720, "width": 1280}
+    info.update(changes)
+    return info
+
+
+def tiktok_post(**changes):
+    info = video_info(id="7714294041059282182", extractor="TikTok", extractor_key="TikTok",
+                      webpage_url=TIKTOK_URL, original_url=TIKTOK_URL, timestamp=1_600_000_000,
+                      duration=21, is_live=None, live_status=None,
+                      formats=[video_info(format_id="post", url="https://v16.tiktokcdn.com/post.mp4")])
     info.update(changes)
     return info
 
@@ -44,14 +54,84 @@ class MediaSafety(unittest.TestCase):
         enabled.start()
         self.addCleanup(enabled.stop)
 
-    def metadata(self, info, download=True):
+    def metadata(self, info, download=True, url=URL):
         downloader = Mock()
         downloader.__enter__ = Mock(return_value=downloader)
         downloader.__exit__ = Mock(return_value=False)
         downloader.extract_info.return_value = info
         with patch("yt_dlp.YoutubeDL", return_value=downloader):
-            result = self.media.yt_metadata(URL, "http://127.0.0.1:1234", **({"outtmpl": "unused"} if download else {}))
+            result = self.media.yt_metadata(url, "http://127.0.0.1:1234", **({"outtmpl": "unused"} if download else {}))
         return result, downloader
+
+    def test_tiktok_recorded_post_requires_positive_evidence(self):
+        info = tiktok_post()
+        result, downloader = self.metadata(info, url=TIKTOK_URL)
+        downloader.process_info.assert_called_once_with(info)
+        self.assertIsNone(result["is_live"])
+        self.assertIsNone(result["live_status"])
+
+    def test_tiktok_live_upcoming_and_contradictory_metadata_rejected(self):
+        for changes in [{"is_live": True}, {"is_upcoming": True}, {"was_live": True},
+                        {"live_status": "is_live"}, {"live_status": "is_upcoming"},
+                        {"live_status": "post_live"}, {"live_status": "was_live"},
+                        {"live_status": "not_live", "is_live": True},
+                        {"extractor_key": "TikTokLive", "is_live": False, "live_status": "not_live"},
+                        {"extractor": "tiktok:live", "is_live": False},
+                        {"_type": "playlist", "entries": []}, {"_type": "multi_video"}]:
+            with self.subTest(changes=changes), self.assertRaises(self.UserError):
+                self.metadata(tiktok_post(**changes), url=TIKTOK_URL)
+
+    def test_tiktok_missing_or_mismatched_identity_rejected(self):
+        for changes in [{"extractor_key": None}, {"extractor_key": "Generic"},
+                        {"extractor_key": "TikTokUser"}, {"extractor": None},
+                        {"id": "123"}, {"id": 7714294041059282182}, {"webpage_url": None},
+                        {"webpage_url": TIKTOK_URL.replace("7714294041059282182", "123")},
+                        {"webpage_url": "https://127.0.0.1/video/7714294041059282182"},
+                        {"original_url": URL}]:
+            with self.subTest(changes=changes), self.assertRaises(self.UserError):
+                self.metadata(tiktok_post(**changes), url=TIKTOK_URL)
+        for url in [URL, "https://www.instagram.com/reel/sample/", "https://vt.tiktok.com/sample/",
+                    TIKTOK_URL.replace("/video/", "/photo/"), "https://www.tiktok.com/@sample/live"]:
+            with self.subTest(url=url), self.assertRaises(self.UserError):
+                self.media.validate_video(tiktok_post(), url)
+
+    def test_tiktok_ambiguous_time_status_and_source_rejected(self):
+        for changes in [{"timestamp": None}, {"timestamp": True}, {"timestamp": 0},
+                        {"timestamp": float("nan")}, {"timestamp": float("inf")},
+                        {"timestamp": 10 ** 400}, {"timestamp": "1600000000"},
+                        {"duration": None}, {"duration": 181}, {"is_live": 0},
+                        {"is_live": "false"}, {"live_status": "unknown"}, {"formats": []}]:
+            with self.subTest(changes=changes), self.assertRaises(self.UserError):
+                self.metadata(tiktok_post(**changes), url=TIKTOK_URL)
+        with patch.object(self.media.time, "time", return_value=1_500_000_000), self.assertRaises(self.UserError):
+            self.media.validate_video(tiktok_post(), TIKTOK_URL)
+        for changes in [{"filesize": None}, {"filesize": 50_000_001}, {"protocol": "m3u8_native"},
+                        {"height": 2160}, {"vcodec": "none"}, {"has_drm": True},
+                        {"url": "http://v16.tiktokcdn.com/post.mp4"}, {"url": "https://127.0.0.1/post.mp4"},
+                        {"url": "https://user:pass@v16.tiktokcdn.com/post.mp4"}]:
+            source = video_info(url="https://v16.tiktokcdn.com/post.mp4")
+            source.update(changes)
+            with self.subTest(source=changes), self.assertRaises(self.UserError):
+                self.media.validate_video(tiktok_post(formats=[source]), TIKTOK_URL)
+
+    def test_other_platforms_still_require_explicit_non_live_status(self):
+        for url, extractor in [(URL, "Youtube"), ("https://www.instagram.com/reel/sample/", "Instagram")]:
+            for changes in [{}, {"is_live": True}, {"live_status": "is_upcoming"}, {"was_live": True}]:
+                info = video_info(extractor=extractor, extractor_key=extractor, is_live=None, live_status=None)
+                info.update(changes)
+                with self.subTest(url=url, changes=changes), self.assertRaises(self.UserError):
+                    self.media.validate_video(info, url)
+            self.media.validate_video(video_info(extractor=extractor, is_live=False, live_status=None), url)
+            self.media.validate_video(video_info(extractor=extractor, is_live=None, live_status="not_live"), url)
+
+    def test_tiktok_unverifiable_post_never_starts_download(self):
+        downloader = Mock()
+        downloader.__enter__ = Mock(return_value=downloader)
+        downloader.__exit__ = Mock(return_value=False)
+        downloader.extract_info.return_value = tiktok_post(timestamp=None)
+        with patch("yt_dlp.YoutubeDL", return_value=downloader), self.assertRaises(self.UserError):
+            self.media.yt_metadata(TIKTOK_URL, "proxy", outtmpl="unused")
+        downloader.process_info.assert_not_called()
 
     def test_duration_boundary_and_unverifiable_metadata(self):
         self.metadata(video_info())
