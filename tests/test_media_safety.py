@@ -102,8 +102,10 @@ class MediaSafety(unittest.TestCase):
         self.assertEqual(selected["format_id"], "720")
 
     def test_requested_resolution_is_enforced_before_network_download(self):
-        with patch.object(self.media, "media_relay") as relay, patch.object(self.media, "yt_metadata") as metadata:
-            with self.assertRaises(self.UserError):
+        with patch.object(self.config, "FFMPEG", "unused-ffmpeg"), \
+                patch.object(self.config, "FFPROBE", "unused-ffprobe"), \
+                patch.object(self.media, "media_relay"), patch.object(self.media, "yt_metadata") as metadata:
+            with self.assertRaisesRegex(self.UserError, "height must be between"):
                 self.media.media_job({"url": URL, "action": "download", "height": 1080}, self.work)
         metadata.assert_not_called()
 
@@ -114,9 +116,20 @@ class MediaSafety(unittest.TestCase):
             hook({"status": "downloading", "filename": "video", "downloaded_bytes": 30_000_000})
             hook({"status": "finished", "filename": "audio", "downloaded_bytes": 20_000_001})
 
-        with patch.object(self.media, "media_relay"), patch.object(self.media, "yt_metadata", side_effect=download):
+        # The hook rejects the simulated download before either engine executes.
+        with patch.object(self.config, "FFMPEG", "unused-ffmpeg"), \
+                patch.object(self.config, "FFPROBE", "unused-ffprobe"), \
+                patch.object(self.media, "media_relay"), patch.object(self.media, "yt_metadata", side_effect=download):
             with self.assertRaisesRegex(self.UserError, "50 MB"):
                 self.media.media_job({"url": URL, "action": "download"}, self.work)
+
+    def test_missing_ffprobe_rejects_before_network_download(self):
+        with patch.object(self.config, "FFMPEG", "unused-ffmpeg"), \
+                patch.object(self.config, "FFPROBE", None), \
+                patch.object(self.media, "media_relay"), patch.object(self.media, "yt_metadata") as metadata:
+            with self.assertRaisesRegex(self.UserError, "FFprobe is required"):
+                self.media.media_job({"url": URL, "action": "download"}, self.work)
+        metadata.assert_not_called()
 
     def test_photo_size_checks_before_and_during_stream(self):
         address = "https://cdninstagram.com/photo.jpg"
