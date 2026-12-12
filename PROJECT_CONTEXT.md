@@ -9,10 +9,10 @@ Last updated: 2026-12-13 (Asia/Manila). This is a handoff, not a claim that the 
 - Branch: `main`, tracking `origin/main`.
 - Review baseline and latest independently confirmed deployment-related commit: `660b5a1d3e8b7da0d4eb6d91f85f1a96bc952d57`, message `Connect Vercel API routes to Render backend`. GitHub `main` still matched it before this review's publication. Initial project commit: `8c15d71f66a345ffb98c5ccf7962b6f708b9c8b0`.
 - The upload was verified against GitHub: all 42 committed files matched. No force-push or remote history replacement occurred.
-- Media-safety publication: review and local verification completed; commit/push pending. The current request explicitly authorizes publishing the verified safety changes, tests, README, and this handoff to existing `main`. Preserve unrelated work. Do not enable media or change hosting environment settings.
+- Media-safety publication: committed as `3d854953e4119899b61a6e887a673ba301eae2b1` (`Enforce bounded media downloads and safe job cleanup`) and pushed to existing `origin/main`. A fresh `git ls-remote` confirmed GitHub's branch matched that commit. This handoff's publication results are recorded in a follow-up documentation commit; use `git log` for its hash. Preserve unrelated work. Do not enable media or change hosting environment settings.
 - Existing frontend: https://file-forge-tau.vercel.app (Vercel Hobby). Existing backend: https://fileforge-api-4ke5.onrender.com (Render Free). Do not create replacement repositories, services, or Vercel projects.
-- The Vercel routing commit was deployed successfully. Live health/capabilities, direct React tool/category URLs, and a real browser image upload/conversion/download were verified on 2026-12-12. No new deployment was performed for media-safety work.
-- At the last live check, the backend reported media=false, ffmpeg=true, office=true, ocr=true, stabilization/interpolation=true, and AI flags=false. This reflects advertised capabilities, not complete engine smoke-test coverage. Private Render environment settings and exact deployed dependency versions were not inspected.
+- The Vercel routing commit was deployed successfully. Live health/capabilities, direct React tool/category URLs, and a real browser image upload/conversion/download were verified on 2026-12-12. After the safety push on 2026-12-13, health and capabilities endpoints returned successfully through both the Vercel API proxy and direct Render API, with status=ok and media=false. These endpoints do not expose a release hash: deployment of `3d85495` was NOT independently verified. No manual hosting deployment or environment change was made.
+- Historical backend capabilities included ffmpeg=true, office=true, ocr=true, stabilization/interpolation=true, and AI flags=false. The fresh review check confirmed health and disabled media only, not complete engine smoke-test coverage. Private Render environment settings, exact deployed dependency versions, and GitHub Actions outcomes were not inspected.
 - No MediaGrab source checkout was found when implementation began; this is a new FileForge application, not an upgrade of an existing MediaGrab codebase.
 
 ## Product and design decisions
@@ -61,7 +61,7 @@ The shared [catalog](catalog.json) lists 39 dedicated tool routes. Implementatio
 
 ## Reviewed media-safety improvements
 
-**Status: reviewed and verified locally; publication pending. Media remains disabled. Deployment of these improvements has not been independently verified.** Human-Code was loaded and applied throughout review and verification. No additional backend fixes were needed. Existing safety changes were preserved. Only documentation was revised during this review; no frontend/UI/design/navigation files, environment files, hosting configuration, dependencies, or existing regression tests were changed.
+**Status: reviewed, verified locally, committed and pushed in `3d85495`. Media remains disabled, including the fresh live capability checks. Deployment of these improvements has not been independently verified.** Human-Code was loaded and applied throughout review and verification. No additional backend fixes were needed. Existing safety changes were preserved. Only documentation was revised during this review; no frontend/UI/design/navigation files, environment files, hosting configuration, dependencies, or existing regression tests were changed.
 
 ### Limits and behavior
 
@@ -113,7 +113,7 @@ $py = '.runtime/cpython/tools/python.exe'
 $ffbin = (Get-ChildItem -LiteralPath '.runtime/ffmpeg' -Filter ffprobe.exe -File -Recurse | Select-Object -First 1).DirectoryName
 $env:FILEFORGE_FFMPEG = Join-Path $ffbin 'ffmpeg.exe'
 $env:FILEFORGE_FFPROBE = Join-Path $ffbin 'ffprobe.exe'
-# Keep media disabled pending review and explicit testing approval.
+# Keep media disabled; live provider testing and public enablement are not authorized.
 $env:FILEFORGE_MEDIA_ENABLED = '0'
 & $py -B -m uvicorn backend.app:app --host 127.0.0.1 --port 8000 --no-access-log
 ```
@@ -148,7 +148,7 @@ These are historical results from implementation and deployment work. Fresh revi
 
 ## Remaining work, known limitations and priorities
 
-1. **Keep media disabled after publication:** this review is complete and the current request authorizes commit/push to `main`. Independently verify the resulting CI and Vercel/Render releases. Then verify worker/network isolation before planning controlled short authorized provider smoke tests. Public enablement and Render flag changes are not authorized.
+1. **Keep media disabled:** the safety review and push are complete. Independently verify the resulting CI and Vercel/Render release versions; health checks alone do not establish release identity. Then verify worker/network isolation before planning controlled short authorized provider smoke tests. Public enablement and Render flag changes are not authorized.
 2. **Verify hosting and isolation:** Render Free was documented as 0.1 CPU / 512 MB, with idle sleep, ephemeral files, and possible suspension for unusually high service-initiated traffic. Recheck current provider limits before operational decisions. Small direct downloads may be plausible; heavy video transcoding/public download traffic is not validated. Exact deployed downloader versions, host egress policy, memory/disk isolation, concurrent media/conversion load, and proxy abuse controls remain unverified. Upgrade/separate workers if appropriate rather than weakening checks.
 3. **Verify CI, Docker, optional engines, and live providers:** Docker is unavailable locally; full Compose isolation has not been tested here. Inspect GitHub Actions separately from Vercel deployment status. Render advertises Office/OCR capabilities, but real LibreOffice and Tesseract conversion fixtures still need execution on that host; local optional engines were absent. After review/approval and isolation, test short authorized YouTube/TikTok/Instagram video/photo/share links with the new bounds. Unknown-size formats, platform bot checks, login walls, regional restrictions, and allowlist changes may prevent downloads; do not claim service-wide support.
 4. **AI enhancement is not implemented:** `aiImage`/`aiVideo` are false. No Real-ESRGAN, face-restoration model, learned background segmentation, GPU detection/backend or GPU acceleration. Existing enhancement is conventional. If implementing AI, add real model/capability checks and resource bounds.
