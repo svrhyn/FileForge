@@ -1,8 +1,10 @@
-import catalog from '../catalog.json'
+import catalog from '../../catalog.json'
 
 export type Tool = typeof catalog.tools[number]
+export type Category = typeof catalog.categories[number]
 export type Options = Record<string, string | number | boolean>
 export type CodecSet = { video: string[]; audio: string[] }
+
 export type Capabilities = {
   imageFormats: string[]
   videoFormats: Record<string, CodecSet>
@@ -18,18 +20,49 @@ export type Capabilities = {
   aiVideo: boolean
   limits: { uploadBytes: number; files: number; ttlSeconds: number }
 }
-export type Result = { name: string; bytes: number; url: string; preview: string; sourceBytes?: number; sourceIndex?: number; note?: string }
-export type Media = { platform: string; title: string; caption?: string; kind: 'video' | 'photos'; duration?: number;
-  thumbnailIndex?: number; heights?: number[]; audio?: boolean; photoCount?: number }
-export type Job = { id: string; status: 'queued' | 'running' | 'completed' | 'failed' | 'cancelled';
-  stage: string; done?: number; total?: number; etaSeconds?: number | null; results?: Result[]; warnings?: string[]; error?: string;
-  detail?: Media; bundle?: Pick<Result, 'name' | 'bytes' | 'url'> }
+
+export type Result = {
+  name: string
+  bytes: number
+  url: string
+  preview: string
+  sourceBytes?: number
+  sourceIndex?: number
+  note?: string
+}
+
+export type Media = {
+  platform: string
+  title: string
+  caption?: string
+  kind: 'video' | 'photos'
+  duration?: number
+  thumbnailIndex?: number
+  heights?: number[]
+  audio?: boolean
+  photoCount?: number
+}
+
+export type Job = {
+  id: string
+  status: 'queued' | 'running' | 'completed' | 'failed' | 'cancelled'
+  stage: string
+  done?: number
+  total?: number
+  etaSeconds?: number | null
+  results?: Result[]
+  warnings?: string[]
+  error?: string
+  detail?: Media
+  bundle?: Pick<Result, 'name' | 'bytes' | 'url'>
+}
 
 export const extensions: Record<string, string> = {
   image: '.jpg,.jpeg,.png,.webp,.avif,.gif,.heic,.heif,.bmp,.tif,.tiff,.ico,.svg',
   video: '.mp4,.mov,.avi,.mkv,.webm,.mpeg,.mpg,.wmv,.flv,.gif,.m4v',
   audio: '.mp3,.wav,.aac,.flac,.ogg,.opus,.m4a,.wma,.aiff,.aif,.mp4,.mov,.avi,.webm,.mkv,.mpeg,.mpg,.wmv,.flv,.m4v',
-  pdf: '.pdf', zip: '.zip',
+  pdf: '.pdf',
+  zip: '.zip',
 }
 
 export function fileSize(bytes: number) {

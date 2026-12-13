@@ -1,17 +1,30 @@
 import type { ReactNode } from 'react'
-import { extension } from './types'
-import type { Capabilities, Options, Tool } from './types'
+import { extension } from '../lib/api'
+import type { Capabilities, Options, Tool } from '../lib/api'
 
 type Choice = string | [string, string]
-type SettingsProps = { tool: Tool; caps: Capabilities; files: File[]; options: Options; set: (key: string, value: string | number | boolean) => void;
-  setMany: (values: Options) => void; onWatermark: (file: File | null) => void }
+type SettingsProps = {
+  tool: Tool
+  caps: Capabilities
+  files: File[]
+  options: Options
+  set: (key: string, value: string | number | boolean) => void
+  setMany: (values: Options) => void
+  onWatermark: (file: File | null) => void
+}
 
-const audioLabels: Record<string, string> = { libmp3lame: 'MP3', libopus: 'Opus', libvorbis: 'Vorbis', pcm_s16le: 'PCM', aac: 'AAC', flac: 'FLAC', mp2: 'MP2', wmav2: 'WMA' }
+const audioLabels: Record<string, string> = {
+  libmp3lame: 'MP3', libopus: 'Opus', libvorbis: 'Vorbis', pcm_s16le: 'PCM',
+  aac: 'AAC', flac: 'FLAC', mp2: 'MP2', wmav2: 'WMA',
+}
 const videoLabels: Record<string, string> = {
   libx264: 'H.264', libx265: 'H.265', 'libvpx-vp9': 'VP9', 'libsvtav1': 'AV1 (SVT)', 'libaom-av1': 'AV1 (AOM)',
   mpeg4: 'MPEG-4', mpeg2video: 'MPEG-2', wmv2: 'WMV', gif: 'GIF', flv: 'Flash Video',
 }
-const specialFormats: Record<string, string> = { 'ocr-txt': 'Editable text (OCR)', 'searchable-pdf': 'Searchable PDF (OCR)' }
+const specialFormats: Record<string, string> = {
+  'ocr-txt': 'Editable text (OCR)',
+  'searchable-pdf': 'Searchable PDF (OCR)',
+}
 const formats = (values: string[]): Choice[] => values.map(value => [value, specialFormats[value] || value.toUpperCase()])
 
 export function documentOutputs(files: File[], caps: Capabilities) {
@@ -31,27 +44,76 @@ export function submittedOptions(tool: Tool, caps: Capabilities, files: File[], 
   return settings
 }
 
-export default function Settings({ tool, caps, files, options, set, setMany, onWatermark }: SettingsProps) {
+export default function ToolSettings({ tool, caps, files, options, set, setMany, onWatermark }: SettingsProps) {
   const id = tool.id
-  const numeric = (key: string, label: string, min: number, max: number, defaultValue: number | string = '', step = 1) =>
-    <label>{label}<input type="number" min={min} max={max} step={step} value={String(options[key] ?? defaultValue)}
-      onChange={event => set(key, event.target.value)} /></label>
-  const dropdown = (key: string, label: string, values: Choice[], initial = '', changed?: (value: string) => void) =>
-    <label>{label}<select value={String(options[key] ?? initial)} onChange={event => (changed || ((value: string) => set(key, value)))(event.target.value)}>
-      {values.map(item => { const [value, text] = typeof item === 'string' ? [item, item] : item; return <option key={value} value={value}>{text}</option> })}
-    </select></label>
-  const toggle = (key: string, label: string, initial = false) =>
-    <label className="toggle"><input type="checkbox" checked={Boolean(options[key] ?? initial)} onChange={event => set(key, event.target.checked)} />{label}</label>
-  const textfield = (key: string, label: string, placeholder = '', type = 'text') =>
-    <label>{label}<input type={type} placeholder={placeholder} value={String(options[key] ?? '')}
-      onChange={event => set(key, event.target.value)} /></label>
-  const slider = (key: string, label: string, defaultValue: number, min = 10, max = 100) =>
-    <label>{label} <output>{String(options[key] ?? defaultValue)}</output><input type="range" min={min} max={max}
-      value={Number(options[key] ?? defaultValue)} onChange={event => set(key, Number(event.target.value))} /></label>
+  const numeric = (key: string, label: string, min: number, max: number, defaultValue: number | string = '', step = 1) => (
+    <label>
+      {label}
+      <input
+        type="number"
+        min={min}
+        max={max}
+        step={step}
+        value={String(options[key] ?? defaultValue)}
+        onChange={event => set(key, event.target.value)}
+      />
+    </label>
+  )
+  const dropdown = (key: string, label: string, values: Choice[], initial = '', changed?: (value: string) => void) => (
+    <label>
+      {label}
+      <select
+        value={String(options[key] ?? initial)}
+        onChange={event => (changed || ((value: string) => set(key, value)))(event.target.value)}
+      >
+        {values.map(item => {
+          const [value, text] = typeof item === 'string' ? [item, item] : item
+          return <option key={value} value={value}>{text}</option>
+        })}
+      </select>
+    </label>
+  )
+  const toggle = (key: string, label: string, initial = false) => (
+    <label className="toggle">
+      <input
+        type="checkbox"
+        checked={Boolean(options[key] ?? initial)}
+        onChange={event => set(key, event.target.checked)}
+      />
+      {label}
+    </label>
+  )
+  const textfield = (key: string, label: string, placeholder = '', type = 'text') => (
+    <label>
+      {label}
+      <input
+        type={type}
+        placeholder={placeholder}
+        value={String(options[key] ?? '')}
+        onChange={event => set(key, event.target.value)}
+      />
+    </label>
+  )
+  const slider = (key: string, label: string, defaultValue: number, min = 10, max = 100) => (
+    <label>
+      {label} <output>{String(options[key] ?? defaultValue)}</output>
+      <input
+        type="range"
+        min={min}
+        max={max}
+        value={Number(options[key] ?? defaultValue)}
+        onChange={event => set(key, Number(event.target.value))}
+      />
+    </label>
+  )
   const dimensions = <>{numeric('width', 'Width (px)', 1, 8192)}{numeric('height', 'Height (px)', 1, 8192)}{toggle('lock', 'Lock aspect ratio', true)}</>
   const duration = <>{numeric('start', 'Start (seconds)', 0, 21600, 0, .01)}{numeric('end', 'End (seconds)', 0, 21600, '', .01)}</>
   const position = <>{numeric('left', 'Left (px)', 0, 8192, 0)}{numeric('top', 'Top (px)', 0, 8192, 0)}</>
-  const resolutions: Choice[] = [['', 'Keep original'], ...[480, 720, 1080, 1440, 2160].map(value => [String(value), value === 2160 ? '2160p (4K)' : value + 'p'] as [string, string])]
+  const resolutions: Choice[] = [
+    ['', 'Keep original'],
+    ...[480, 720, 1080, 1440, 2160].map(value => [String(value), value === 2160 ? '2160p (4K)' : value + 'p'] as [string, string]),
+  ]
+
   let basic: ReactNode
   let advanced: ReactNode
   let helper: ReactNode
@@ -135,10 +197,13 @@ export default function Settings({ tool, caps, files, options, set, setMany, onW
       {id === 'pdf-compress' && <>{options.preset === 'custom' && <>{numeric('dpi', 'Target image DPI', 50, 600, 150)}{slider('quality', 'Image quality', 74, 20)}</>}{toggle('strip', 'Remove metadata', true)}</>}
       {id === 'pdf-ocr' && numeric('dpi', 'Recognition DPI', 72, 400, 200)}</>
   }
-  if (!basic && !advanced && !helper) return null
-  return <>{helper && <p className="muted settings-help">{helper}</p>}
-    {basic && <div className="fields">{basic}</div>}
-    {advanced && <details className="advanced"><summary>Advanced settings</summary><div className="fields">{advanced}</div></details>}
-  </>
-}
 
+  if (!basic && !advanced && !helper) return null
+  return (
+    <>
+      {helper && <p className="muted settings-help">{helper}</p>}
+      {basic && <div className="fields">{basic}</div>}
+      {advanced && <details className="advanced"><summary>Advanced settings</summary><div className="fields">{advanced}</div></details>}
+    </>
+  )
+}

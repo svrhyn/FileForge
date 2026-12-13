@@ -3,9 +3,9 @@ import re
 import subprocess
 import time
 
-from . import config
-from .capabilities import AUDIO_FORMATS, features
-from .common import UserError, choice, flag, number, run
+from .. import config
+from ..capabilities import AUDIO_FORMATS, features
+from ..common import UserError, choice, flag, number, run
 
 INPUT_FORMATS = "mov,mp4,m4a,3gp,3g2,mj2,matroska,webm,avi,mpeg,mpegts,asf,flv,mp3,wav,aac,flac,ogg,aiff,gif"
 INPUT = ["-protocol_whitelist", "file,pipe", "-format_whitelist", INPUT_FORMATS]

@@ -21,9 +21,9 @@ os.environ["FILEFORGE_MEDIA_ENABLED"] = "1"
 
 from backend import config
 from backend.app import app, jobs
-from backend.av import media_metadata
+from backend.tools.audio_video import media_metadata
 from backend.capabilities import features
-from backend.media import identify_url, public_endpoints
+from backend.tools.media_download import identify_url, public_endpoints
 
 
 def image_file():
@@ -252,7 +252,7 @@ class Workflows(unittest.TestCase):
                         "https://youtube.com.evil.invalid/watch?v=abcdefghijk", "https://www.youtube.com/playlist?list=abc"]:
             response = self.client.post("/api/jobs", files=[("tool", (None, "media")), ("options", (None, json.dumps({"url": address})))])
             self.assertEqual(response.status_code, 400)
-        with patch("backend.media.socket.getaddrinfo", return_value=[(2, 1, 6, "", ("127.0.0.1", 443))]):
+        with patch("backend.tools.media_download.socket.getaddrinfo", return_value=[(2, 1, 6, "", ("127.0.0.1", 443))]):
             with self.assertRaises(OSError):
                 public_endpoints("www.youtube.com", 443)
 

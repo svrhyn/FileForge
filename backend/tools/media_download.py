@@ -13,10 +13,10 @@ from urllib.parse import urljoin, urlsplit
 
 import requests
 
-from . import config
+from .. import config
 from .archives import create_archive
-from .av import ffmpeg, media_metadata, INPUT
-from .common import UserError, choice, number, option_text, safe_name
+from .audio_video import ffmpeg, media_metadata, INPUT
+from ..common import UserError, choice, number, option_text, safe_name
 from .images import open_image
 from .media_links import identify_url
 
@@ -464,7 +464,7 @@ def media_job(options, work):
             gallery = []
         work.stage("Downloading original media")
         if gallery:
-            from .pdf_tools import selected_pages
+            from .pdf import selected_pages
             format_name = choice(options, "format", "photo", ["photo", "zip"])
             selected = selected_pages(option_text(options, "pages"), len(gallery))
             if format_name == "photo" and len(selected) != 1:

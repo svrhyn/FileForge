@@ -35,4 +35,5 @@ __pycache__/
 .pytest_cache/
 .fileforge/
 .playwright-cli/
+.agents/
 output/

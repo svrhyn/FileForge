@@ -3,8 +3,8 @@ import stat
 from pathlib import Path, PurePosixPath
 from zipfile import ZIP_DEFLATED, BadZipFile, ZipFile
 
-from . import config
-from .common import UserError, safe_name
+from .. import config
+from ..common import UserError, safe_name
 
 MAX_MEMBERS = 250
 
