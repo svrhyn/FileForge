@@ -1,0 +1,50 @@
+name: Restricted TikTok test (fixtures only)
+
+# No URL inputs or live-download switch: isolation for provider access is unverified.
+"on":
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: restricted-tiktok-test
+  cancel-in-progress: false
+
+jobs:
+  fixtures:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      FILEFORGE_MEDIA_ENABLED: '0'
+      TEST_CONTAINER: fileforge-tiktok-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Build existing application and fixture dependencies
+        timeout-minutes: 15
+        run: |
+          docker build --tag fileforge-tiktok-base .
+          docker build --file ci/tiktok.Dockerfile --tag fileforge-tiktok-fixtures .
+      - name: Fail closed to offline fixtures
+        timeout-minutes: 8
+        run: python3 -B -m ci.tiktok_fixtures
+      - name: Remove fixture container and temporary media
+        if: always()
+        run: |
+          if docker container inspect "$TEST_CONTAINER" >/dev/null 2>&1; then
+            docker rm --force "$TEST_CONTAINER"
+          fi
+      - name: Record restricted scope
+        if: always()
+        run: |
+          cat >> "$GITHUB_STEP_SUMMARY" <<'SUMMARY'
+          ### TikTok test scope
+          Fixture-only fallback. No provider metadata or media was requested.
+          Public media remains disabled. No media artifacts were uploaded.
+          Live testing is blocked until an outbound sandbox and its negative
+          probes are independently reviewed and verified on Linux.
+          See PROJECT_CONTEXT.md for the fixed authorized sample and next steps.
+          SUMMARY
