@@ -2,9 +2,9 @@ import re
 
 import pymupdf
 
-from . import config
-from .capabilities import features
-from .common import UserError, choice, flag, number, option_text, run
+from .. import config
+from ..capabilities import features
+from ..common import UserError, choice, flag, number, option_text, run
 from .images import open_image
 
 MAX_PAGES = 250

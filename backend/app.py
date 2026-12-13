@@ -16,7 +16,7 @@ from . import config
 from .capabilities import TOOLS, features
 from .common import UserError, safe_name, save_json
 from .jobs import JobManager
-from .media import identify_url
+from .tools.media_links import identify_url
 
 jobs = JobManager()
 request_times = {}

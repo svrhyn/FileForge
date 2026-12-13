@@ -7,14 +7,14 @@ from zipfile import BadZipFile
 from PIL import Image
 
 from . import config
-from .archives import create_archive, extract_archive
-from .av import AUDIO_ACTIONS, VIDEO_ACTIONS, media_metadata, merge_av, process_av
 from .common import UserError, Work, flag, safe_name, save_json
-from .documents import convert_document, images_to_pdf
-from .images import image_metadata, process_image
-from .media import media_job
-from .pdf_tools import open_pdf, pdf_merge, pdf_result
-from .svg import svg_to_png
+from .tools.archives import create_archive, extract_archive
+from .tools.audio_video import AUDIO_ACTIONS, VIDEO_ACTIONS, media_metadata, merge_av, process_av
+from .tools.documents import convert_document, images_to_pdf
+from .tools.images import image_metadata, process_image
+from .tools.media_download import media_job
+from .tools.pdf import open_pdf, pdf_merge, pdf_result
+from .tools.svg import svg_to_png
 
 IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".webp", ".avif", ".heic", ".heif", ".bmp", ".tif", ".tiff", ".gif", ".ico"}
 

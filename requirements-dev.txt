@@ -1,4 +1,7 @@
+# Production dependencies
 -r requirements.txt
-httpx>=0.28,<1
-imageio-ffmpeg>=0.6,<1
-python-dotenv>=1.2,<2
+
+# Local testing & development helpers
+httpx>=0.28,<1          # Test client for FastAPI endpoints
+imageio-ffmpeg>=0.6,<1  # Bundled FFmpeg fallback when system FFmpeg isn't installed
+python-dotenv>=1.2,<2   # Loads local .env files for Uvicorn

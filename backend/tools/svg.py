@@ -4,7 +4,7 @@ import pymupdf
 from defusedxml import ElementTree
 from defusedxml.common import DefusedXmlException
 
-from .common import UserError
+from ..common import UserError
 
 
 def svg_to_png(source, target):

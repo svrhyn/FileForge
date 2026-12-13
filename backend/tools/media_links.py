@@ -2,7 +2,7 @@
 import re
 from urllib.parse import parse_qs, urlsplit
 
-from .common import UserError
+from ..common import UserError
 
 
 def youtube_link(url, host):

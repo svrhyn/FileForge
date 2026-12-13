@@ -13,11 +13,11 @@ from docx import Document
 from openpyxl import Workbook, load_workbook
 from pptx import Presentation
 
-from . import config
-from .capabilities import features
-from .common import UserError, choice, run
+from .. import config
+from ..capabilities import features
+from ..common import UserError, choice, run
 from .images import open_image
-from .pdf_tools import open_pdf, ocr_page, pdf_result, save_pdf
+from .pdf import open_pdf, ocr_page, pdf_result, save_pdf
 
 SAFE_TAGS = ["p", "br", "b", "strong", "i", "em", "u", "blockquote", "code", "pre", "ul", "ol", "li",
              "h1", "h2", "h3", "h4", "table", "thead", "tbody", "tr", "td", "th", "hr", "div", "span"]

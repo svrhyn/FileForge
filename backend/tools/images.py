@@ -4,8 +4,8 @@ import re
 
 from PIL import Image, ImageChops, ImageColor, ImageEnhance, ImageFilter, ImageOps, UnidentifiedImageError
 
-from .capabilities import IMAGE_FORMATS, image_formats
-from .common import UserError, choice, flag, number, option_text
+from ..capabilities import IMAGE_FORMATS, image_formats
+from ..common import UserError, choice, flag, number, option_text
 
 MAX_PIXELS = 32_000_000
 Image.MAX_IMAGE_PIXELS = MAX_PIXELS

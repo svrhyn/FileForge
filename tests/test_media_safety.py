@@ -43,7 +43,8 @@ def response(url, status=200, headers=None, chunks=()):
 
 class MediaSafety(unittest.TestCase):
     def setUp(self):
-        from backend import config, media
+        from backend import config
+        from backend.tools import media_download as media
         from backend.common import UserError, Work
         self.config, self.media, self.UserError = config, media, UserError
         self.temp = tempfile.TemporaryDirectory()

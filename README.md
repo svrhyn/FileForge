@@ -129,10 +129,13 @@ curl --fail http://127.0.0.1:8000/api/health
 
 ## Source layout
 
-- `src/`: directory, accessible tool pages, shared upload/settings/results, and design tokens.
+- `src/main.tsx`: React app shell, header, theme toggle, and client-side routing.
+- `src/pages/`: top-level pages (`HomePage.tsx`, `ToolPage.tsx`).
+- `src/components/`: tool workspaces (`FileTool.tsx`, `MediaTool.tsx`), dynamic settings (`ToolSettings.tsx`), and progress/preview/download results (`ResultPanel.tsx`).
+- `src/lib/`: backend API client and types (`api.ts`), job polling hook (`useJob.ts`), and icon lookup (`icons.ts`).
 - `catalog.json`: public tool directory and the API tool allowlist.
-- `backend/app.py`, `backend/jobs.py`, `backend/worker.py`: API, bounded job scheduling, cancellation, cleanup, and processor isolation.
-- `backend/`: focused image, audiovisual, document, PDF, archive, and media processor modules.
+- `backend/`: API server (`app.py`), job queue/cleanup (`jobs.py`), isolated subprocess runner (`worker.py`), config, capabilities, and shared helpers (`common.py`).
+- `backend/tools/`: focused file-processing tools (`images.py`, `svg.py`, `pdf.py`, `documents.py`, `audio_video.py`, `archives.py`, `media_download.py`, `media_links.py`).
 - `tests/`: fixture-based processing tests, with deployment configuration in the root and CI in `.github/workflows/`.
 
 API: `GET /api/health`, `GET /api/capabilities`, `POST /api/jobs` (multipart `tool`, JSON `options`, repeated `files`), `GET` / `DELETE /api/jobs/{id}`, and the returned attachment/preview/ZIP links. Job progress reports completed files or measured download bytes when available; stages without measurements remain indeterminate.
