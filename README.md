@@ -4,7 +4,40 @@
 
 FileForge is a React/Vite workspace backed by a FastAPI service and real local processors. Each tool has a direct URL, shared upload/progress/download controls, and settings driven by the server's format and engine capabilities. Theme and recent tool IDs stay in the browser.
 
+## Public website
+
+- Website: https://file-forge-tau.vercel.app
+- Backend: https://fileforge-api-4ke5.onrender.com
+- Source and checks: https://github.com/svrhyn/FileForge
+
+The hosted website works independently of the local launcher. Existing Vercel
+and Render Git integrations redeploy the `main` branch; verify each release
+separately from a successful push. `/api/health` reports Render's public commit
+revision when available, and `/api/capabilities` reports actual enabled engines.
+Render Free can sleep and restart, and files expire; it has no production uptime
+guarantee. Public media downloading remains disabled until the isolation and
+usage-budget gates in [the cloud plan](docs/CLOUD_MEDIA_DEPLOYMENT.md) pass.
+The media preview is prepared-file playback, not a second source download.
+
 ## Local development
+
+For the existing installed runtimes and built frontend, use the loopback launcher:
+
+```powershell
+npm.cmd run build
+& '.runtime/cpython/tools/python.exe' -B fileforge_local.py --media
+```
+
+Open **http://127.0.0.1:8765/tools/media**. With a normal Python installation,
+`python fileforge_local.py --media` works too. The launcher uses that interpreter,
+finds installed FFmpeg/FFprobe on PATH or under `.runtime/ffmpeg`, and sets local
+process overrides only. Omit `--media` to leave downloading disabled. It serves
+the existing frontend/backend, uses `.fileforge/local` for expiring local jobs,
+runs one processor with the existing 300-second timeout, and accepts requests only
+for its fixed loopback Host/Origin. Stop it with Ctrl+C in its terminal. These
+checks do not sandbox native processors or provide public-hosting isolation;
+do not expose this launcher through a tunnel or public reverse proxy. Production
+media defaults and hosting settings are unchanged.
 
 Requirements: Node.js 22.12 or later, Python 3.13, FFmpeg and FFprobe. LibreOffice and Tesseract with English training data are optional. Git is needed only for source-control work. Without a system FFmpeg, `requirements-dev.txt` provides a bundled FFmpeg build; FFprobe and advanced filters may still be missing. No global npm packages are required.
 

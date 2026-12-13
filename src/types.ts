@@ -44,7 +44,7 @@ export function extension(name: string) {
 }
 
 export function unavailable(tool: Tool, caps: Capabilities | null) {
-  if (!caps) return 'Connect to the processing server to use this tool.'
+  if (!caps) return 'Checking tool availability.'
   if (tool.id === 'media' && !caps.media) return 'The media downloader is disabled on this server.'
   if (tool.id === 'pdf-ocr' && !caps.ocr) return 'Install Tesseract with English language data to enable OCR.'
   if (['audio', 'video'].includes(tool.kind) && !caps.ffmpeg) return 'Install FFmpeg to enable audio and video processing.'

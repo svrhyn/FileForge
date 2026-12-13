@@ -65,7 +65,10 @@ function useJob() {
   return { job, error, sending, busy, start, cancel, reset }
 }
 
-export default function ToolPage({ tool, caps }: { tool: Tool; caps: Capabilities | null }) {
+export default function ToolPage({ tool, caps, connection, slowConnection, onRetry }: {
+  tool: Tool; caps: Capabilities | null; connection: 'connecting' | 'ready' | 'failed';
+  slowConnection: boolean; onRetry: () => void
+}) {
   const Icon = iconFor(tool.icon)
   const category = catalog.categories.find(item => item.id === tool.categoryId)
   const reason = unavailable(tool, caps)
@@ -75,7 +78,14 @@ export default function ToolPage({ tool, caps }: { tool: Tool; caps: Capabilitie
       <div className="heading-line"><span className={'tool-icon tone-' + tool.categoryId}><Icon size={26} /></span><h1>{tool.label}</h1></div>
       <p>{tool.description}</p>
     </div>
-    {reason || !caps ? <div className="panel notice" role="status">{reason}</div> :
+    {connection === 'connecting' ? <div className="panel notice" role="status" aria-busy="true">
+      <strong>Connecting to the processing server…</strong>
+      <p>{slowConnection ? 'The server is taking longer than usual. Free hosting may be starting up; please keep this page open.' : 'Checking which tools are available. This may take a moment.'}</p>
+    </div> : connection === 'failed' || !caps ? <div className="panel notice" role="alert">
+      <strong>Unable to reach the processing server.</strong>
+      <p>It may be starting up or temporarily unavailable. Check your connection and try again.</p>
+      <button className="button secondary" type="button" onClick={onRetry}>Retry connection</button>
+    </div> : reason ? <div className="panel notice" role="status">{reason}</div> :
       tool.id === 'media' ? <MediaTool /> : <FileTool tool={tool} caps={caps} />}
   </>
 }
@@ -236,10 +246,16 @@ function JobStatus({ job, error }: { job: Job | null; error: string }) {
     {job.status !== 'cancelled' && <progress aria-label="Processing progress" value={progress} max={job.total || 1} />}</div>
 }
 
-function Preview({ url, name }: { url: string; name: string }) {
+function Preview({ url, name, poster, label }: { url: string; name: string; poster?: string | undefined; label?: string | undefined }) {
+  const [failed, setFailed] = useState(false)
+  useEffect(() => setFailed(false), [url])
   const kind = extension(name)
   if (images.includes(kind)) return <img className="result-preview" src={url} alt={name} loading="lazy" />
-  if (videos.includes(kind)) return <video className="result-preview" controls preload="metadata" src={url} aria-label={name} />
+  if (videos.includes(kind)) return <>
+    <video key={url} className="result-preview" controls playsInline preload="metadata" src={url} poster={poster}
+      aria-label={label || name} onError={() => setFailed(true)} />
+    {failed && <p role="alert">The preview could not play. Try downloading the prepared file, or prepare it again if it has expired.</p>}
+  </>
   if (audio.includes(kind)) return <audio controls preload="metadata" src={url} aria-label={name} />
   return null
 }
@@ -255,9 +271,9 @@ function Compare({ original, result }: { original: Selection; result: Result }) 
   </div>
 }
 
-function Results({ job, files }: { job: Job; files?: Selection[] }) {
-  return <section className="panel results" aria-label="Results">
-    <h2><Check size={20} /> Results</h2>
+function Results({ job, files, mediaPreview, poster }: { job: Job; files?: Selection[]; mediaPreview?: boolean; poster?: string | undefined }) {
+  return <section className={'panel results' + (mediaPreview ? ' media-result' : '')} aria-label="Results">
+    <h2><Check size={20} /> {mediaPreview ? 'Preview and download' : 'Results'}</h2>
     <p role="status">{job.results?.length || 0} {job.results?.length === 1 ? 'file' : 'files'} ready</p>
     {job.warnings?.map(warning => <p className="error" key={warning}>{warning}</p>)}
     {job.results?.map(item => {
@@ -270,7 +286,7 @@ function Results({ job, files }: { job: Job; files?: Selection[] }) {
         {comparison ? <Compare original={original} result={item} /> : <>
           {originalPlayable && <details className="original-media"><summary>Original preview</summary>
             <Preview url={original.url} name={original.file.name} /></details>}
-          <Preview url={item.preview} name={item.name} />
+          <Preview url={item.preview} name={item.name} poster={poster} label={mediaPreview ? 'Prepared MP4 preview' : undefined} />
         </>}
         <strong>{item.name}</strong>
         <p>{item.sourceBytes ? fileSize(item.sourceBytes) + ' → ' : ''}{fileSize(item.bytes)}
@@ -310,7 +326,7 @@ function MediaTool() {
     <div className="panel form-panel">
       <form onSubmit={event => { event.preventDefault(); setAnalyzed(url); setFormat(''); setHeight(''); setPhotos(''); download.reset(); void analysis.start('media', { url, action: 'analyze' }) }}>
         <label className="media-label">Media URL<div className="url-row"><Link2 size={21} /><input type="url" placeholder="Paste a YouTube, TikTok or Instagram link" required value={url}
-          disabled={analysis.busy || download.busy} onChange={event => { setUrl(event.target.value); download.reset() }} /></div></label>
+          disabled={analysis.busy || download.busy} onChange={event => { setUrl(event.target.value); analysis.reset(); download.reset() }} /></div></label>
         {detected && <p role="status" className="muted">Detected: {detected}</p>}
         <p className="muted">Use a public post you have permission to download.</p>
         <button className="button primary" type="submit" disabled={analysis.busy || download.busy}>Analyze link</button>
@@ -327,20 +343,20 @@ function MediaTool() {
           if (output) void download.start('media', { url, action: 'download', format: output, height, audioBitrate: bitrate,
             pages: output === 'photo' ? photos || '1' : photos })
         }}><div className="fields">
-          <label>Format<select value={output} onChange={event => setFormat(event.target.value)}>{choices.map(([key, label]) => <option value={key} key={key}>{label}</option>)}</select></label>
-          {output === 'mp4' && <label>Resolution<select value={height} onChange={event => setHeight(event.target.value)}><option value="">Best Available</option>
+          <label>Format<select aria-label="Format" value={output} disabled={download.busy} onChange={event => { setFormat(event.target.value); download.reset() }}>{choices.map(([key, label]) => <option value={key} key={key}>{label}</option>)}</select></label>
+          {output === 'mp4' && <label>Resolution<select aria-label="Resolution" value={height} disabled={download.busy} onChange={event => { setHeight(event.target.value); download.reset() }}><option value="">Best Available</option>
             {detail.heights?.map(value => <option key={value} value={value}>{value}p{value === 2160 ? ' (4K)' : ''}</option>)}</select></label>}
-          {output === 'mp3' && <label>Encoding bitrate<select value={bitrate} onChange={event => setBitrate(event.target.value)}>{[128, 192, 256, 320].map(value => <option key={value} value={value}>{value} kbps</option>)}</select></label>}
-          {isPhotos && <label>{output === 'photo' ? 'Photo number' : 'Photos (optional)'}<input value={photos} onChange={event => setPhotos(event.target.value)} placeholder={output === 'photo' ? '1' : 'All photos, or e.g. 1,3-5'} /></label>}
+          {output === 'mp3' && <label>Encoding bitrate<select aria-label="Encoding bitrate" value={bitrate} disabled={download.busy} onChange={event => { setBitrate(event.target.value); download.reset() }}>{[128, 192, 256, 320].map(value => <option key={value} value={value}>{value} kbps</option>)}</select></label>}
+          {isPhotos && <label>{output === 'photo' ? 'Photo number' : 'Photos (optional)'}<input value={photos} disabled={download.busy} onChange={event => { setPhotos(event.target.value); download.reset() }} placeholder={output === 'photo' ? '1' : 'All photos, or e.g. 1,3-5'} /></label>}
         </div>
         {output === 'mp3' && <p className="muted">A higher encoding bitrate cannot improve the original recording.</p>}
-        <button className="button primary" type="submit" disabled={download.busy}>Prepare download</button>
+        <button className="button primary" type="submit" disabled={download.busy}>{output === 'mp4' ? 'Prepare video preview' : 'Prepare download'}</button>
         {download.busy && <button className="button secondary spaced" type="button" onClick={() => void download.cancel()}>Cancel</button>}</form> :
           <p className="error">This post has no supported downloadable formats.</p>}
       </div>}
     </div>
     <div className="side-results"><JobStatus job={download.job} error={download.error} />
-      {download.job?.status === 'completed' ? <Results job={download.job} /> :
+      {download.job?.status === 'completed' ? <Results job={download.job} mediaPreview={output === 'mp4'} poster={thumbnail?.preview} /> :
         <div className="panel waiting"><Download size={27} /><h2>Download</h2><p>Your prepared media will appear here.</p></div>}</div>
   </div>
 }

@@ -132,3 +132,6 @@ p, strong { overflow-wrap: anywhere; }
   .tool-grid { grid-template-columns: minmax(0,1fr); }.tool-card { min-height: 77px; padding: 12px; }.hero-break { display: none; }.hero { padding: 25px 18px; }.hero h1 { max-width: 330px; }.category-list { grid-template-columns: minmax(0,1fr); }.filters { gap: 6px; }.filter { padding-inline: 8px; }.fields { grid-template-columns: minmax(0,1fr); }.footer > div { column-gap: 15px; }.footer > div > span { order: 3; width: 100%; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; } }
+
+.media-result video { max-height: min(65vh, 620px); background: var(--surface-soft); }
+.notice p { margin: 8px 0 14px; }

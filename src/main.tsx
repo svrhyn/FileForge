@@ -24,6 +24,9 @@ function saveStorage(key: string, value: unknown) {
 function App() {
   const [path, setPath] = useState(location.pathname)
   const [caps, setCaps] = useState<Capabilities | null>(null)
+  const [connection, setConnection] = useState<'connecting' | 'ready' | 'failed'>('connecting')
+  const [slowConnection, setSlowConnection] = useState(false)
+  const [connectionAttempt, setConnectionAttempt] = useState(0)
   const [recent, setRecent] = useState<string[]>(() => getStorage('fileforge-recent', []))
   const [dark, setDark] = useState(() => getStorage('fileforge-dark', matchMedia('(prefers-color-scheme: dark)').matches))
   const [menu, setMenu] = useState(false)
@@ -35,10 +38,24 @@ function App() {
 
   useEffect(() => {
     const controller = new AbortController()
-    request<Capabilities>('/api/capabilities', { signal: controller.signal }).then(setCaps).catch(() => {})
+    let disposed = false
+    setConnection('connecting')
+    setSlowConnection(false)
+    setCaps(null)
+    const slow = window.setTimeout(() => setSlowConnection(true), 10000)
+    const deadline = window.setTimeout(() => controller.abort(), 90000)
+    request<Capabilities>('/api/capabilities', { signal: controller.signal }).then(result => {
+      if (!disposed) { setCaps(result); setConnection('ready') }
+    }).catch(() => {
+      if (!disposed) setConnection('failed')
+    }).finally(() => { clearTimeout(slow); clearTimeout(deadline) })
+    return () => { disposed = true; controller.abort(); clearTimeout(slow); clearTimeout(deadline) }
+  }, [connectionAttempt])
+
+  useEffect(() => {
     function onPop() { setPath(location.pathname); setMenu(false) }
     window.addEventListener('popstate', onPop)
-    return () => { controller.abort(); window.removeEventListener('popstate', onPop) }
+    return () => window.removeEventListener('popstate', onPop)
   }, [])
 
   useEffect(() => {
@@ -92,7 +109,8 @@ function App() {
         </div>
       </header>
       <main id="main" tabIndex={-1} className="container">
-        {tool ? <Suspense fallback={<p role="status">Loading tool…</p>}><ToolPage key={tool.id} tool={tool} caps={caps} /></Suspense> : knownRoute ?
+        {tool ? <Suspense fallback={<p role="status">Loading tool…</p>}><ToolPage key={tool.id} tool={tool} caps={caps}
+          connection={connection} slowConnection={slowConnection} onRetry={() => setConnectionAttempt(value => value + 1)} /></Suspense> : knownRoute ?
           <Directory key={path} home={home} category={category} recent={recent} /> :
           <div className="page-heading"><h1>Page not found</h1><a href="/tools" data-route>Browse all tools</a></div>}
       </main>

@@ -1,6 +1,7 @@
 import asyncio
 import json
 import mimetypes
+import os
 import time
 from collections import deque
 from contextlib import asynccontextmanager
@@ -65,7 +66,12 @@ def limit_request(request):
 
 @app.get("/api/health")
 def health():
-    return {"service": "FileForge", "status": "ok"}
+    result = {"service": "FileForge", "status": "ok"}
+    # Render supplies this public source revision automatically; never expose other environment values.
+    revision = os.environ.get("RENDER_GIT_COMMIT", "")
+    if len(revision) == 40 and all(character in "0123456789abcdef" for character in revision):
+        result["revision"] = revision
+    return result
 
 
 @app.get("/api/capabilities")
@@ -160,6 +166,9 @@ async def submit(request: Request):
 
 
 def require_job(job_id):
+    # Disabling media must also close access to jobs created before the switch.
+    if not config.MEDIA_ENABLED and jobs.jobs.get(job_id, {}).get("tool") == "media":
+        raise HTTPException(503, "Media downloading is disabled on this server.")
     job = jobs.get(job_id)
     if not job:
         raise HTTPException(404, "This job was not found or its files have expired.")
