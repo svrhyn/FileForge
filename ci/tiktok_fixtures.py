@@ -5,6 +5,7 @@ the stricter live-test requirement to block private upstreams including loopback
 Build-time package access is separate from this offline test container.
 """
 
+from contextlib import redirect_stderr, redirect_stdout
 import json
 import os
 from pathlib import Path
@@ -136,10 +137,10 @@ def run_inside():
     start, cpu_start = time.monotonic(), cgroup_value("cpu.stat", "usage_usec")
     sampler.start()
     try:
-        suite = unittest.defaultTestLoader.discover("tests")
         # Existing fixtures enable media only inside the isolated test process.
         # Suppress raw fixture logs/tracebacks; only aggregate numbers leave it.
-        with open(os.devnull, "w") as quiet:
+        with open(os.devnull, "w") as quiet, redirect_stdout(quiet), redirect_stderr(quiet):
+            suite = unittest.defaultTestLoader.discover("tests")
             result = unittest.TextTestRunner(stream=quiet).run(suite)
     finally:
         stop.set()

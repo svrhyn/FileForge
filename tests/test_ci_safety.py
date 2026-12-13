@@ -1,3 +1,5 @@
+from contextlib import redirect_stderr, redirect_stdout
+import io
 import json
 import os
 import subprocess
@@ -20,6 +22,26 @@ def offline_container():
 
 
 class OfflineCISafety(unittest.TestCase):
+    def test_fixture_console_output_cannot_corrupt_or_disclose_report(self):
+        class NoisyFixture(unittest.TestCase):
+            def runTest(self):
+                print("private fixture output")
+
+        output, errors = io.StringIO(), io.StringIO()
+        with patch.dict(os.environ, FILEFORGE_MEDIA_ENABLED="0"), \
+                patch.object(fixtures.socket, "if_nameindex", return_value=[(1, "lo")]), \
+                patch.object(fixtures.subprocess, "run"), \
+                patch.object(fixtures.threading, "Thread"), \
+                patch.object(fixtures, "cgroup_value", return_value=None), \
+                patch.object(fixtures.unittest.defaultTestLoader, "discover",
+                             return_value=unittest.TestSuite([NoisyFixture()])), \
+                redirect_stdout(output), redirect_stderr(errors):
+            self.assertEqual(fixtures.run_inside(), 0)
+        report = fixtures.sanitized_report(output.getvalue())
+        self.assertEqual(report["tests"], 1)
+        self.assertEqual(errors.getvalue(), "")
+        self.assertNotIn("private fixture output", output.getvalue())
+
     def test_unsafe_runtime_configuration_is_rejected(self):
         fixtures.verify_container(offline_container())
         for field, value in [("NetworkMode", "bridge"), ("Privileged", True),
